@@ -323,7 +323,9 @@ revisions of this doc came from one sample APK and are not constants.
 - Rejects truncated name/data reads and payload ranges that exceed the embedded store bounds
 
 **`AssemblyStore/AssemblyStoreAssembly.cs`**
-- Reads v2 local entries (28 bytes: index + offset + size + reserved)
+- Resolves v2 hash-index mapping indices against the mapping index stored in each local descriptor (not by assuming the mapping index is a descriptor array position)
+- Validates the v2 index byte-size field against the declared 12-byte index entry count
+- Reads v2 local entries (28 bytes: mapping index + offset + size + reserved)
 - Validates XALZ headers and decompressed sizes before allocating output buffers
 - Requires the LZ4 decoder to produce the exact declared output length
 
