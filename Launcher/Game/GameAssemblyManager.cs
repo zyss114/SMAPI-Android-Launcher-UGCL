@@ -26,8 +26,11 @@ internal class GameAssemblyManager
         if (string.IsNullOrWhiteSpace(baseApkPath) || File.Exists(baseApkPath) is false)
             throw new FileNotFoundException("Stardew Valley base APK was not found.", baseApkPath);
 
-        // Start from a clean extraction directory so stale DLLs cannot satisfy validation.
-        FileTool.MakeSureDirectory(AssembliesDirPath);
+        // Remove previous extracted DLLs before reading a new APK source. MakeSureDirectory
+        // only creates the directory; it does not clear its contents.
+        if (Directory.Exists(AssembliesDirPath))
+            Directory.Delete(AssembliesDirPath, recursive: true);
+        Directory.CreateDirectory(AssembliesDirPath);
 
         Console.WriteLine("try clone stardew assemblies");
 
