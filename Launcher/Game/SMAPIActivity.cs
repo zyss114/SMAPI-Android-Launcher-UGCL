@@ -36,7 +36,7 @@ public class SMAPIActivity : AndroidGameActivity
     Bundle currentBundle;
     protected override void OnCreate(Bundle bundle)
     {
-        base.OnCreate(currentBundle);
+        base.OnCreate(bundle);
         Console.WriteLine("SMAPIActivity.OnCreate()");
 
         //activity ถูกสร้างซ้ำใน process ที่ init เกมไปแล้ว (เช่น "Don't keep activities")
