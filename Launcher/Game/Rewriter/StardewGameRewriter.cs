@@ -30,20 +30,25 @@ internal static class StardewGameRewriter
         {
             StardewRewriterTool.Init(assemblyDefinition);
             var stardewModule = assemblyDefinition.MainModule;
-            {
-                var mainActivityTypeDef = stardewModule.Types.First(t => t.Name == "MainActivity");
-                var instance_FieldDef = mainActivityTypeDef.Fields.First(f => f.Name == "instance");
-                //change FieldType MainActivity to SMAPIActivity;
-                instance_FieldDef.FieldType = stardewModule.ImportReference(typeof(SMAPIActivity));
-                TaskTool.NewLine("Redirected MainActivity to SMAPIActivity");
-            }
-        
+            var mainActivityTypeDef = stardewModule.Types.FirstOrDefault(t => t.Name == "MainActivity");
+            if (mainActivityTypeDef is null)
+                throw new InvalidDataException("The game assembly does not contain the expected MainActivity type.");
+
+            var instanceField = mainActivityTypeDef.Fields.FirstOrDefault(f => f.Name == "instance");
+            if (instanceField is null || !instanceField.IsStatic || !instanceField.IsPublic)
+                throw new InvalidDataException("MainActivity.instance is missing or does not match the expected public static field.");
+
+            // Redirect MainActivity.instance to the launcher's activity implementation.
+            instanceField.FieldType = stardewModule.ImportReference(typeof(SMAPIActivity));
+            TaskTool.NewLine("Redirected MainActivity to SMAPIActivity");
+
             Console.WriteLine("done Rewrite assembly: " + assemblyDefinition.FullName);
         }
         catch (Exception ex)
         {
             Console.WriteLine(ex);
             ErrorDialogTool.Show(ex);
+            throw;
         }
     }
 }
