@@ -282,7 +282,9 @@ The old Harmony 2.3.4 (fat ILRepack'd DLL with embedded MonoMod and Mono.Cecil) 
 
 ### Assembly Store v2 Format Support
 
-Recent Stardew Valley Android builds use .NET Android's v2 assembly store format. Assemblies are no longer stored as `assemblies/*.blob` files inside the APK. Instead, they are wrapped in ELF binaries at `lib/{arch}/libassemblies.{arch}.blob.so`.
+**Validation status: implementation is not yet verified against the user's exact Stardew Valley 1.6.15.3 APK.** The current .NET for Android documentation describes format v3, while older documented MonoVM formats differ from the v2 layout implemented here. The v2 layout below is based on the observed project lineage and must be checked against a real 1.6.15.3 ARM64 store before treating it as confirmed.
+
+Recent Stardew Valley Android builds are expected to use an ELF-wrapped assembly store at `lib/arm64-v8a/libassemblies.arm64-v8a.blob.so`. The parser currently assumes the v2 layout described below; do not change its mapping/index logic without validating the actual payload.
 
 #### V2 data layout
 
