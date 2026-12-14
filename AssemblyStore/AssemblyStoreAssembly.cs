@@ -101,16 +101,35 @@ namespace Xamarin.Android.AssemblyStore
         public static void DecompressDll(string path)
         {
             var compressedData = File.ReadAllBytes(path);
-            var header = Encoding.ASCII.GetString(compressedData[0..4]);
+            if (compressedData.Length < 4)
+                throw new InvalidDataException($"Assembly payload is too short: {path}");
+
+            var header = Encoding.ASCII.GetString(compressedData, 0, 4);
             if (header != "XALZ")
                 return;
 
-            var unpackLength = BitConverter.ToInt32(compressedData[8..12]);
-            var payload = compressedData[12..];
-            byte[] decompressedData = new byte[unpackLength];
-            LZ4Codec.Decode(payload, decompressedData);
+            // XALZ header: magic (4), reserved (4), uncompressed length (4), then LZ4 data.
+            if (compressedData.Length < 12)
+                throw new InvalidDataException($"XALZ header is truncated: {path}");
+
+            var unpackLength = BitConverter.ToInt32(compressedData, 8);
+            const int MaxDecompressedAssemblySize = 256 * 1024 * 1024;
+            if (unpackLength <= 0 || unpackLength > MaxDecompressedAssemblySize)
+                throw new InvalidDataException($"Invalid XALZ decompressed length ({unpackLength}) in {path}");
+
+            var payloadLength = compressedData.Length - 12;
+            if (payloadLength <= 0)
+                throw new InvalidDataException($"XALZ payload is empty: {path}");
+
+            var payload = new byte[payloadLength];
+            Buffer.BlockCopy(compressedData, 12, payload, 0, payloadLength);
+            var decompressedData = new byte[unpackLength];
+            var decodedLength = LZ4Codec.Decode(payload, decompressedData);
+            if (decodedLength != unpackLength)
+                throw new InvalidDataException(
+                    $"XALZ decompression length mismatch in {path}: expected {unpackLength}, got {decodedLength}");
+
             File.WriteAllBytes(path, decompressedData);
-            //Console.WriteLine($"Decompressed LZ4: {path}");
         }
 
         public void ExtractImage(Stream output)
