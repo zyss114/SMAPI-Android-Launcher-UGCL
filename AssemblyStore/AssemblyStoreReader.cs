@@ -210,6 +210,11 @@ namespace Xamarin.Android.AssemblyStore
             {
                 // V2: 5th field is index byte size, not store ID
                 uint indexByteSize = reader.ReadUInt32();
+                ulong expectedIndexByteSize = (ulong)GlobalEntryCount * 12;
+                if (indexByteSize != expectedIndexByteSize)
+                    throw new InvalidDataException(
+                        $"Invalid AssemblyStore v2 index size: expected {expectedIndexByteSize}, got {indexByteSize}.");
+
                 StoreID = 0; // V2 always has a single store with global index
             }
         }
