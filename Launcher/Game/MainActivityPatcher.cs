@@ -24,6 +24,11 @@ internal class MainActivityPatcher
             typeof(MainActivityPatcher), nameof(MainActivityPatcher.PrefixCheckStorageMigration));
         var CheckStorageMigration = AccessTools.Method(
             typeof(MainActivity), nameof(MainActivity.CheckStorageMigration));
+        if (CheckStorageMigration is null)
+            throw new MissingMethodException(typeof(MainActivity).FullName, nameof(MainActivity.CheckStorageMigration));
+        if (PrefixCheckStorageMigration is null)
+            throw new MissingMethodException(typeof(MainActivityPatcher).FullName, nameof(PrefixCheckStorageMigration));
+
         harmony.Patch(CheckStorageMigration, prefix: PrefixCheckStorageMigration);
         Console.WriteLine("Done MainActivityPatcher.Apply()");
     }
