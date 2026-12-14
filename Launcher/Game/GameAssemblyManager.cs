@@ -4,7 +4,6 @@ using Launcher.Game;
 using Launcher.UI;
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using Xamarin.Android.AssemblyStore;
@@ -18,50 +17,71 @@ internal class GameAssemblyManager
     public const string StardewDllName = "StardewValley.dll";
     public const string MonoGameDLLFileName = "MonoGame.Framework.dll";
     public static string StardewValleyFilePath => Path.Combine(AssembliesDirPath, StardewDllName);
+
     public static void VerifyAssemblies()
     {
         Console.WriteLine("Verify Assemblies");
-        var assembliesOutputDirPath = AssembliesDirPath;
-        FileTool.MakeSureDirectory(assembliesOutputDirPath);
 
+        var baseApkPath = GameApkTool.BaseApkPath;
+        if (string.IsNullOrWhiteSpace(baseApkPath) || File.Exists(baseApkPath) is false)
+            throw new FileNotFoundException("Stardew Valley base APK was not found.", baseApkPath);
+
+        // Start from a clean extraction directory so stale DLLs cannot satisfy validation.
+        FileTool.MakeSureDirectory(AssembliesDirPath);
+
+        Console.WriteLine("try clone stardew assemblies");
+
+        var candidateApkPaths = new[] { baseApkPath, GameApkTool.Arm64ApkPath }
+            .Where(path => string.IsNullOrWhiteSpace(path) is false && File.Exists(path))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        var extractedGameAssemblyCount = 0;
+        foreach (var apkPath in candidateApkPaths)
         {
-            Console.WriteLine("try clone stardew assemblies");
-            //clone dlls Stardew Valley - try base APK first, then arm64 split APK for .NET 9+
-            var store = new AssemblyStoreExplorer(GameApkTool.BaseApkPath, keepStoreInMemory: true);
-            if (store.Assemblies.Count == 0 && GameApkTool.Arm64ApkPath != null)
-            {
-                Console.WriteLine("No assemblies in base APK, trying arm64 split APK");
-                store = new AssemblyStoreExplorer(GameApkTool.Arm64ApkPath, keepStoreInMemory: true);
-            }
+            Console.WriteLine("Reading game assemblies from " + apkPath);
+            var store = new AssemblyStoreExplorer(apkPath, keepStoreInMemory: true);
+            if (store.Assemblies.Count == 0)
+                continue;
+
             foreach (var asm in store.Assemblies)
-            {
-                asm.ExtractImage(assembliesOutputDirPath);
-            }
-            Console.WriteLine("done clone stardew assemblies");
+                asm.ExtractImage(AssembliesDirPath);
+
+            extractedGameAssemblyCount = store.Assemblies.Count;
+            if (File.Exists(StardewValleyFilePath))
+                break;
         }
 
-        {
-            Console.WriteLine("try clone SMAPI Game Loader Assemblies");
-            //clone dll & no trimming from this app 
-            var appInfo = Application.Context.ApplicationInfo;
-            var store = new AssemblyStoreExplorer(appInfo.PublicSourceDir, keepStoreInMemory: true);
-            foreach (var asm in store.Assemblies)
-            {
-                asm.ExtractImage(assembliesOutputDirPath);
-            }
-            Console.WriteLine("done clone SMAPI Game Loader Assemblies");
-        }
+        if (extractedGameAssemblyCount == 0 || File.Exists(StardewValleyFilePath) is false)
+            throw new InvalidDataException("StardewValley.dll was not found in the base APK or ARM64 split.");
+
+        Console.WriteLine($"done clone {extractedGameAssemblyCount} Stardew game assemblies");
+
+        Console.WriteLine("try clone SMAPI Game Loader Assemblies");
+        var appInfo = Application.Context.ApplicationInfo;
+        if (string.IsNullOrWhiteSpace(appInfo?.PublicSourceDir) || File.Exists(appInfo.PublicSourceDir) is false)
+            throw new FileNotFoundException("Launcher APK was not found.", appInfo?.PublicSourceDir);
+
+        var launcherStore = new AssemblyStoreExplorer(appInfo.PublicSourceDir, keepStoreInMemory: true);
+        if (launcherStore.Assemblies.Count == 0)
+            throw new InvalidDataException("No launcher assemblies were found in the launcher APK.");
+
+        foreach (var asm in launcherStore.Assemblies)
+            asm.ExtractImage(AssembliesDirPath);
+
+        Console.WriteLine("done clone SMAPI Game Loader Assemblies");
     }
+
     public static Assembly LoadAssembly(string dllFileName)
     {
         return Assembly.LoadFrom(Path.Combine(AssembliesDirPath, dllFileName));
     }
 
     static string LibDirPath => Path.Combine(FileTool.ExternalFilesDir, "lib");
+
     internal static void VerifyLibs()
     {
         Console.WriteLine("try setup libs");
-        //clean lib first
         Console.WriteLine("clean up lib dir");
         if (Directory.Exists(LibDirPath))
             Directory.Delete(LibDirPath, true);
