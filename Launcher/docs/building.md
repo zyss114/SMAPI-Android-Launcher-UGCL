@@ -352,7 +352,9 @@ The Play Store version of Stardew Valley uses split APKs:
 ### Minor Fixes
 
 - Stardew activity rewriting now fails the clone operation if the expected public static `MainActivity.instance` field is missing or incompatible; failed rewrites are not recorded as successful clones.
-- `SMAPIActivity.OnCreate()` now forwards the supplied saved-instance-state bundle to the Android base activity.
+- `SMAPIActivity.OnCreate()` forwards the supplied saved-instance-state bundle to the Android base activity.
+- Runtime integration validates the Stardew `MainActivity.instance` field and the `StardewModdingAPI.Program.Main` entry point before invoking them.
+- The Harmony storage-migration patch now fails with a clear missing-method error if the expected Stardew target is absent.
 
 **`Launcher/Launcher.csproj`**
 - `RestoreDotnetTools` target — runs `dotnet tool restore` before Restore, skipped when `Configuration` is `Dev`
