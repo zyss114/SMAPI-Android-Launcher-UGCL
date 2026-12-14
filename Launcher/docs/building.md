@@ -320,6 +320,7 @@ revisions of this doc came from one sample APK and are not constants.
 - V2 read order: hash index first, then local entries (opposite of v1)
 - Reads v2 global index (12-byte entries instead of 20-byte)
 - Reads v2 name table (length-prefixed UTF-8 strings after local entries)
+- Rejects truncated name/data reads and payload ranges that exceed the embedded store bounds
 
 **`AssemblyStore/AssemblyStoreAssembly.cs`**
 - Reads v2 local entries (28 bytes: index + offset + size + reserved)
