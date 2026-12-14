@@ -349,48 +349,76 @@ namespace Xamarin.Android.AssemblyStore
             elfData.Seek(0, SeekOrigin.Begin);
             byte[] data = elfData.ToArray();
 
-            // Verify ELF magic
-            if (data.Length < 64 || data[0] != 0x7F || data[1] != (byte)'E' || data[2] != (byte)'L' || data[3] != (byte)'F')
+            // ELF64 headers and section headers are parsed with little-endian fields.
+            if (data.Length < 64 ||
+                data[0] != 0x7F || data[1] != (byte)'E' ||
+                data[2] != (byte)'L' || data[3] != (byte)'F' ||
+                data[4] != 2 || data[5] != 1)
                 return null;
 
-            bool is64 = data[4] == 2;
-            if (!is64)
-                return null; // Only 64-bit ELF supported
+            ushort sectionHeaderSize = BitConverter.ToUInt16(data, 0x3A);
+            ushort sectionCount = BitConverter.ToUInt16(data, 0x3C);
+            ushort sectionNameTableIndex = BitConverter.ToUInt16(data, 0x3E);
+            ulong sectionHeaderOffset = BitConverter.ToUInt64(data, 0x28);
 
-            // Parse ELF64 header
-            ushort e_shentsize = BitConverter.ToUInt16(data, 0x3A);
-            ushort e_shnum = BitConverter.ToUInt16(data, 0x3C);
-            ushort e_shstrndx = BitConverter.ToUInt16(data, 0x3E);
-            ulong e_shoff = BitConverter.ToUInt64(data, 0x28);
+            const ulong Elf64SectionHeaderMinimumSize = 64;
+            if (sectionHeaderSize < Elf64SectionHeaderMinimumSize ||
+                sectionCount == 0 ||
+                sectionNameTableIndex >= sectionCount)
+                return null;
 
-            // Read section name string table
-            ulong shstrOffset = BitConverter.ToUInt64(data, (int)(e_shoff + (ulong)e_shstrndx * e_shentsize + 0x18));
-            ulong shstrSize = BitConverter.ToUInt64(data, (int)(e_shoff + (ulong)e_shstrndx * e_shentsize + 0x20));
+            ulong sectionHeadersSize = (ulong)sectionHeaderSize * sectionCount;
+            if (!IsValidRange(sectionHeaderOffset, sectionHeadersSize, data.Length))
+                return null;
 
-            // Find 'payload' section
-            for (int i = 0; i < e_shnum; i++)
+            ulong sectionNameHeaderOffset =
+                sectionHeaderOffset + (ulong)sectionNameTableIndex * sectionHeaderSize;
+            ulong sectionNameTableOffset = BitConverter.ToUInt64(data, (int)(sectionNameHeaderOffset + 0x18));
+            ulong sectionNameTableSize = BitConverter.ToUInt64(data, (int)(sectionNameHeaderOffset + 0x20));
+            if (!IsValidRange(sectionNameTableOffset, sectionNameTableSize, data.Length))
+                return null;
+
+            // Find the named 'payload' section.
+            for (int i = 0; i < sectionCount; i++)
             {
-                ulong entryOffset = e_shoff + (ulong)i * e_shentsize;
-                uint nameIdx = BitConverter.ToUInt32(data, (int)entryOffset);
-
-                // Read section name from string table
-                int nameStart = (int)(shstrOffset + nameIdx);
-                int nameEnd = nameStart;
-                while (nameEnd < data.Length && data[nameEnd] != 0)
-                    nameEnd++;
-
-                string name = System.Text.Encoding.ASCII.GetString(data, nameStart, nameEnd - nameStart);
-                if (name != "payload")
+                ulong entryOffset = sectionHeaderOffset + (ulong)i * sectionHeaderSize;
+                uint nameIndex = BitConverter.ToUInt32(data, (int)entryOffset);
+                if (nameIndex >= sectionNameTableSize)
                     continue;
 
-                ulong sectionOffset = BitConverter.ToUInt64(data, (int)(entryOffset + 0x18));
-                ulong sectionSize = BitConverter.ToUInt64(data, (int)(entryOffset + 0x20));
+                ulong nameStart = sectionNameTableOffset + nameIndex;
+                ulong nameEnd = nameStart;
+                ulong nameTableEnd = sectionNameTableOffset + sectionNameTableSize;
+                while (nameEnd < nameTableEnd && data[(int)nameEnd] != 0)
+                    nameEnd++;
 
-                var payloadStream = new MemoryStream(data, (int)sectionOffset, (int)sectionSize);
-                return payloadStream;
+                // A section name must be NUL-terminated within the string table.
+                if (nameEnd >= nameTableEnd)
+                    continue;
+
+                string name = System.Text.Encoding.ASCII.GetString(
+                    data, (int)nameStart, (int)(nameEnd - nameStart));
+                if (!String.Equals(name, "payload", StringComparison.Ordinal))
+                    continue;
+
+                ulong payloadOffset = BitConverter.ToUInt64(data, (int)(entryOffset + 0x18));
+                ulong payloadSize = BitConverter.ToUInt64(data, (int)(entryOffset + 0x20));
+                if (payloadSize == 0 ||
+                    payloadOffset > int.MaxValue ||
+                    payloadSize > int.MaxValue ||
+                    !IsValidRange(payloadOffset, payloadSize, data.Length))
+                    return null;
+
+                return new MemoryStream(data, (int)payloadOffset, (int)payloadSize, writable: false);
             }
 
             return null;
+        }
+
+        static bool IsValidRange(ulong offset, ulong size, int dataLength)
+        {
+            return offset <= (ulong)dataLength &&
+                size <= (ulong)dataLength - offset;
         }
 
         void AddStore(AssemblyStoreReader reader)
