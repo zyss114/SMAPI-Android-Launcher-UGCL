@@ -324,14 +324,15 @@ revisions of this doc came from one sample APK and are not constants.
 
 **`AssemblyStore/AssemblyStoreAssembly.cs`**
 - Reads v2 local entries (28 bytes: index + offset + size + reserved)
-- Fallback name extraction from DLL PE metadata when no name table/manifest exists
+- Validates XALZ headers and decompressed sizes before allocating output buffers
+- Requires the LZ4 decoder to produce the exact declared output length
 
 **`AssemblyStore/AssemblyStoreHashEntry.cs`**
 - Added v2 constructor for 12-byte entries (hash64 + mapping_index)
 
 **`AssemblyStore/AssemblyStoreExplorer.cs`**
-- Added `ReadStoreSetFromArchiveElfFormat()` — searches APK for `lib/*/libassemblies.*.blob.so` entries
-- Added `ExtractElfPayload()` — parses ELF64 section headers to find and extract the `payload` section containing the XABA data
+- Added `ReadStoreSetFromArchiveElfFormat()` — searches the ARM64 APK for `lib/arm64-v8a/libassemblies.*.blob.so` entries
+- Added `ExtractElfPayload()` — validates ELF64 section-table, string-table, and payload ranges before extracting the `payload` section containing the XABA data
 - Falls back to ELF format when no `assemblies/*.blob` entries are found
 
 ### Split APK Support
@@ -349,6 +350,9 @@ The Play Store version of Stardew Valley uses split APKs:
 - `VerifyAssemblies()` now falls back to `Arm64ApkPath` when the base APK contains no assemblies
 
 ### Minor Fixes
+
+- Stardew activity rewriting now fails the clone operation if the expected public static `MainActivity.instance` field is missing or incompatible; failed rewrites are not recorded as successful clones.
+- `SMAPIActivity.OnCreate()` now forwards the supplied saved-instance-state bundle to the Android base activity.
 
 **`Launcher/Launcher.csproj`**
 - `RestoreDotnetTools` target — runs `dotnet tool restore` before Restore, skipped when `Configuration` is `Dev`
