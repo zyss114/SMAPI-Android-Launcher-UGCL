@@ -355,6 +355,7 @@ The Play Store version of Stardew Valley uses split APKs:
 - `SMAPIActivity.OnCreate()` forwards the supplied saved-instance-state bundle to the Android base activity.
 - Runtime integration validates the Stardew `MainActivity.instance` field and the `StardewModdingAPI.Program.Main` entry point before invoking them.
 - The Harmony storage-migration patch now fails with a clear missing-method error if the expected Stardew target is absent.
+- The game assembly is read into memory and written back using its explicit extracted-file path, avoiding an implicit Cecil output-path assumption.
 
 **`Launcher/Launcher.csproj`**
 - `RestoreDotnetTools` target — runs `dotnet tool restore` before Restore, skipped when `Configuration` is `Dev`
