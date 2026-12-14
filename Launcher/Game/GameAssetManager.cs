@@ -55,6 +55,11 @@ static class GameAssetManager
             throw new FileNotFoundException("Stardew Valley content APK was not found.", sourceApk);
 
         var externalAssetsDir = Path.Combine(FileTool.ExternalFilesDir, StardewAssetFolderName);
+
+        // A game update can remove or rename assets. Clear the old extraction so stale files
+        // cannot survive and be mistaken for assets from the current APK.
+        if (Directory.Exists(externalAssetsDir))
+            Directory.Delete(externalAssetsDir, recursive: true);
         Directory.CreateDirectory(externalAssetsDir);
 
         var extractedCount = 0;
