@@ -89,10 +89,13 @@ public class SMAPIActivity : AndroidGameActivity
     void IntegrateStardewMainActivity()
     {
         Console.WriteLine("try get instance field");
-        var instance_Field = typeof(MainActivity).GetField("instance", BindingFlags.Static | BindingFlags.Public);
+        var instanceField = typeof(MainActivity).GetField("instance", BindingFlags.Static | BindingFlags.Public);
+        if (instanceField is null)
+            throw new MissingFieldException(typeof(MainActivity).FullName, "instance");
+
         Console.WriteLine("try set field");
-        instance_Field.SetValue(null, this);
-        Console.WriteLine("done setup MainActivity.instance with: " + instance_Field.GetValue(null));
+        instanceField.SetValue(null, this);
+        Console.WriteLine("done setup MainActivity.instance with: " + instanceField.GetValue(null));
         MainActivityPatcher.Apply();
     }
 
@@ -332,15 +335,18 @@ public class SMAPIActivity : AndroidGameActivity
             Log.Setup();
 
             var smapiFilePath = GetSMAPIFilePath;
-            if (File.Exists(smapiFilePath) == false)
-            {
-                Console.WriteLine("error StardewModdingAPI.dll file not found");
-                exOut = new Exception(string.Format("Error file: {0} not found", smapiFilePath));
-            }
+            if (File.Exists(smapiFilePath) is false)
+                throw new FileNotFoundException("StardewModdingAPI.dll was not found.", smapiFilePath);
 
             var smapi = Assembly.LoadFrom(smapiFilePath);
             var programType = smapi.GetType("StardewModdingAPI.Program");
+            if (programType is null)
+                throw new TypeLoadException("StardewModdingAPI.Program was not found in StardewModdingAPI.dll.");
+
             var mainMethod = programType.GetMethod("Main", BindingFlags.Static | BindingFlags.Public);
+            if (mainMethod is null)
+                throw new MissingMethodException(programType.FullName, "Main");
+
             var args = new object[] { new string[] { } };
             mainMethod.Invoke(null, args);
         }
