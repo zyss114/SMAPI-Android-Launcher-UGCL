@@ -1,6 +1,7 @@
-﻿using Android.App;
+using Android.App;
 using Android.Content.PM;
 using System;
+using System.IO;
 using System.Linq;
 
 namespace Launcher;
@@ -9,118 +10,100 @@ internal static class GameApkTool
 {
     public const string GamePlayStorePackageName = "com.chucklefish.stardewvalley";
     public const string GameGalaxyStorePackageName = "com.chucklefish.stardewvalleysamsung";
+
     static bool IsGameFromPlayStore = false;
     static bool IsGameFromGalaxyStore = false;
     static PackageInfo _currentPackageInfo;
-    public static string GameInstalledFromStoreName => IsGameFromPlayStore ? "Play Store" : IsGameFromGalaxyStore ? "Galaxy Store" : "Unknown";
 
-    //init at first SDK
+    public static string GameInstalledFromStoreName =>
+        IsGameFromPlayStore ? "Play Store" :
+        IsGameFromGalaxyStore ? "Galaxy Store" : "Unknown";
+
     static GameApkTool()
     {
         Console.WriteLine("Initialize Stardew Apk Tool");
+
         var playStore = ApkTool.GetPackageInfo(GamePlayStorePackageName);
         var samsung = ApkTool.GetPackageInfo(GameGalaxyStorePackageName);
 
-        //select samsung first, better for debug, test app
+        // Prefer Samsung when both variants are installed (useful for development/testing).
         if (samsung != null)
         {
             _currentPackageInfo = samsung;
             IsGameFromGalaxyStore = true;
-            Console.WriteLine("Game Install From Galaxy Store");
+            Console.WriteLine("Game installed from Galaxy Store");
         }
         else if (playStore != null)
         {
             _currentPackageInfo = playStore;
             IsGameFromPlayStore = true;
-            Console.WriteLine("Game Install From Play Store");
+            Console.WriteLine("Game installed from Play Store");
         }
     }
 
     public static PackageInfo CurrentPackageInfo => _currentPackageInfo;
 
-    public static bool IsInstalled
-    {
-        get
-        {
-            if (CurrentPackageInfo == null)
-                return false;
+    static string[] SplitApkPaths =>
+        CurrentPackageInfo?.ApplicationInfo?.SplitSourceDirs ?? Array.Empty<string>();
 
-            //play store
-            if (IsGameFromPlayStore)
-            {
-                var version = CurrentPackageInfo.VersionName;
-                var splitApks = CurrentPackageInfo.ApplicationInfo?.SplitSourceDirs;
-                return splitApks?.Count == 2;
-            }
-
-            //samsung
-            return true;
-        }
-    }
+    public static bool IsInstalled =>
+        CurrentPackageInfo?.ApplicationInfo != null &&
+        !string.IsNullOrEmpty(BaseApkPath) &&
+        File.Exists(BaseApkPath);
 
     public static Android.Content.Context GetContext => Application.Context;
-    public static string? BaseApkPath => CurrentPackageInfo?.ApplicationInfo?.PublicSourceDir;
-    public static string? Arm64ApkPath
+
+    public static string BaseApkPath =>
+        CurrentPackageInfo?.ApplicationInfo?.PublicSourceDir;
+
+    /// <summary>
+    /// Returns the ARM64 split when present, or the base APK for single-APK and Samsung installs.
+    /// </summary>
+    public static string Arm64ApkPath
     {
         get
         {
-            try
-            {
-                if (CurrentPackageInfo == null)
-                    return null;
-
-                if (IsGameFromPlayStore)
-                    return CurrentPackageInfo.ApplicationInfo.SplitSourceDirs?.FirstOrDefault(path => path.Contains("split_config.arm64"));
-
-                // Samsung: assemblies are in the base APK
-                return BaseApkPath;
-            }
-            catch (Exception ex)
-            {
-                ErrorDialogTool.Show(ex, "Error try to get Arm64ApkPath");
+            if (string.IsNullOrEmpty(BaseApkPath))
                 return null;
-            }
-        }
-    }
 
-    public static string? ContentApkPath
-    {
-        get
-        {
-            try
-            {
-                if (CurrentPackageInfo == null)
-                    return null;
-
-                //play store
-                if (IsGameFromPlayStore)
-                    return CurrentPackageInfo.ApplicationInfo.SplitSourceDirs?.First(path => path.Contains("split_content"));
-
-                //samsung
+            if (!IsGameFromPlayStore)
                 return BaseApkPath;
-            }
-            catch (Exception ex)
-            {
-                ErrorDialogTool.Show(ex, "Error try to get ContentApkPath");
-                return null;
-            }
+
+            var arm64Split = SplitApkPaths.FirstOrDefault(path =>
+                path.IndexOf("split_config.arm64", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            // A single APK (or an install without an ABI split) keeps assemblies in base.apk.
+            return !string.IsNullOrEmpty(arm64Split) ? arm64Split : BaseApkPath;
         }
     }
 
-    public static Version SupportMinimumGameVersion
+    /// <summary>
+    /// Returns the content split when present, or the base APK for single-APK and Samsung installs.
+    /// </summary>
+    public static string ContentApkPath
     {
         get
         {
-            return new(1, 6, 15, 3);
+            if (string.IsNullOrEmpty(BaseApkPath))
+                return null;
+
+            if (!IsGameFromPlayStore)
+                return BaseApkPath;
+
+            var contentSplit = SplitApkPaths.FirstOrDefault(path =>
+                path.IndexOf("split_content", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            // A single APK stores assets in base.apk.
+            return !string.IsNullOrEmpty(contentSplit) ? contentSplit : BaseApkPath;
         }
     }
+
+    public static Version SupportMinimumGameVersion => new Version(1, 6, 15, 3);
 
     public static Version CurrentGameVersion
     {
         get
         {
-            // เกมยังไม่ติดตั้ง = ไม่มี version ให้อ่าน คืน 0.0.0.0 เงียบ ๆ
-            // (เดิมอ่าน CurrentPackageInfo.VersionName แล้ว NRE หลุดเป็น toast ตอนเปิดแอปครั้งแรก)
             if (CurrentPackageInfo is null)
                 return new Version(0, 0, 0, 0);
 
@@ -129,5 +112,6 @@ internal static class GameApkTool
                 : new Version(0, 0, 0, 0);
         }
     }
+
     public static bool IsGameVersionSupport => CurrentGameVersion >= SupportMinimumGameVersion;
 }
