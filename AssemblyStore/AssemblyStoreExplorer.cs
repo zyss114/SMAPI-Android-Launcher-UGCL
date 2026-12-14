@@ -312,6 +312,14 @@ namespace Xamarin.Android.AssemblyStore
                 if (!entry.FullName.Contains("libassemblies.") || !entry.FullName.EndsWith(".blob.so", StringComparison.Ordinal))
                     continue;
 
+                // This launcher targets android-arm64 only. A universal APK can contain
+                // multiple ABI stores; loading all of them would merge duplicate assemblies
+                // and let ZIP entry order decide which store becomes the index.
+                string[] pathParts = entry.FullName.Split('/');
+                if (pathParts.Length < 2 ||
+                    !String.Equals(pathParts[1], "arm64-v8a", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 Logger(AssemblyStoreExplorerLogLevel.Info, $"Found ELF-wrapped assembly blob: {entry.FullName}");
 
                 using var elfStream = new MemoryStream();
