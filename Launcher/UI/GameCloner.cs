@@ -116,15 +116,13 @@ internal static class GameCloner
         if (isNeedCloenGame)
         {
             TaskTool.NewLine("Patching StardewValley.dll");
-            using (var stardewAssemblyStream = File.Open(GameAssemblyManager.StardewValleyFilePath,
-                FileMode.Open, FileAccess.ReadWrite))
+            using (var stardewAssemblyDef = StardewGameRewriter.ReadAssembly(GameAssemblyManager.StardewValleyFilePath))
             {
-                var stardewAssemblyDef = StardewGameRewriter.ReadAssembly(stardewAssemblyStream);
                 StardewGameRewriter.Rewrite(stardewAssemblyDef);
                 StardewAudioRewriter.Rewrite(stardewAssemblyDef);
 
                 TaskTool.NewLine("Saving patched assembly");
-                stardewAssemblyDef.Write();
+                stardewAssemblyDef.Write(GameAssemblyManager.StardewValleyFilePath);
             }
         }
 
