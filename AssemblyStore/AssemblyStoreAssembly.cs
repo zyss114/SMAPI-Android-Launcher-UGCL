@@ -42,7 +42,7 @@ namespace Xamarin.Android.AssemblyStore
             else
             {
                 // V2: 28 bytes per entry — index(4) + offset(4) + size(4) + reserved(16)
-                uint index = reader.ReadUInt32();
+                RuntimeIndex = reader.ReadUInt32();
                 DataOffset = reader.ReadUInt32();
                 DataSize = reader.ReadUInt32();
                 DebugDataOffset = reader.ReadUInt32();
