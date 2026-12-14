@@ -136,7 +136,44 @@ namespace Xamarin.Android.AssemblyStore
         void ProcessStores()
         {
             if (Stores.Count == 0 || indexStore == null)
+                return;
+
+            // V2 index entries contain a runtime mapping index, not a local descriptor
+            // array position. Resolve them against the mapping index stored in each
+            // 28-byte descriptor instead of treating the two values as interchangeable.
+            if (indexStore.Version >= 2)
             {
+                var assembliesByRuntimeIndex = new Dictionary<uint, AssemblyStoreAssembly>();
+                foreach (var storeList in Stores.Values)
+                {
+                    foreach (var store in storeList)
+                    {
+                        foreach (var assembly in store.Assemblies)
+                        {
+                            if (!assembliesByRuntimeIndex.TryAdd(assembly.RuntimeIndex, assembly))
+                                throw new InvalidDataException(
+                                    $"Duplicate AssemblyStore runtime mapping index: {assembly.RuntimeIndex}.");
+                        }
+                    }
+                }
+
+                foreach (AssemblyStoreHashEntry entry in indexStore.GlobalIndex64)
+                {
+                    if (!assembliesByRuntimeIndex.TryGetValue(entry.MappingIndex, out AssemblyStoreAssembly? assembly))
+                    {
+                        Logger(AssemblyStoreExplorerLogLevel.Error,
+                            $"64-bit index entry with hash 0x{entry.Hash:x} references missing runtime mapping index {entry.MappingIndex}.");
+                        continue;
+                    }
+
+                    assembly.Hash64 = entry.Hash;
+                    if (!AssembliesByHash64.ContainsKey(entry.Hash))
+                        AssembliesByHash64.Add(entry.Hash, assembly);
+
+                    if (!String.IsNullOrEmpty(assembly.Name) && !AssembliesByName.ContainsKey(assembly.Name))
+                        AssembliesByName.Add(assembly.Name, assembly);
+                }
+
                 return;
             }
 
@@ -146,63 +183,45 @@ namespace Xamarin.Android.AssemblyStore
                 assembly.RuntimeIndex = he.MappingIndex;
 
                 if (manifest != null && manifest.EntriesByHash32.TryGetValue(assembly.Hash32, out AssemblyStoreManifestEntry? me) && me != null)
-                {
                     assembly.Name = me.Name;
-                }
 
                 if (!AssembliesByHash32.ContainsKey(assembly.Hash32))
-                {
                     AssembliesByHash32.Add(assembly.Hash32, assembly);
-                }
             });
 
             ProcessIndex(indexStore.GlobalIndex64, "64", (AssemblyStoreHashEntry he, AssemblyStoreAssembly assembly) =>
             {
                 assembly.Hash64 = he.Hash;
                 if (assembly.RuntimeIndex != he.MappingIndex)
-                {
-                    Logger(AssemblyStoreExplorerLogLevel.Warning, $"assembly with hashes 0x{assembly.Hash32} and 0x{assembly.Hash64} has a different 32-bit runtime index ({assembly.RuntimeIndex}) than the 64-bit runtime index({he.MappingIndex})");
-                }
+                    Logger(AssemblyStoreExplorerLogLevel.Warning,
+                        $"assembly with hashes 0x{assembly.Hash32} and 0x{assembly.Hash64} has a different 32-bit runtime index ({assembly.RuntimeIndex}) than the 64-bit runtime index({he.MappingIndex})");
 
                 if (manifest != null && manifest.EntriesByHash64.TryGetValue(assembly.Hash64, out AssemblyStoreManifestEntry? me) && me != null)
                 {
                     if (String.IsNullOrEmpty(assembly.Name))
-                    {
-                        Logger(AssemblyStoreExplorerLogLevel.Warning, $"32-bit hash 0x{assembly.Hash32:x} did not match any assembly name in the manifest");
                         assembly.Name = me.Name;
-                        if (String.IsNullOrEmpty(assembly.Name))
-                        {
-                            Logger(AssemblyStoreExplorerLogLevel.Warning, $"64-bit hash 0x{assembly.Hash64:x} did not match any assembly name in the manifest");
-                        }
-                    }
                     else if (String.Compare(assembly.Name, me.Name, StringComparison.Ordinal) != 0)
-                    {
-                        Logger(AssemblyStoreExplorerLogLevel.Warning, $"32-bit hash 0x{assembly.Hash32:x} maps to assembly name '{assembly.Name}', however 64-bit hash 0x{assembly.Hash64:x} for the same entry matches assembly name '{me.Name}'");
-                    }
+                        Logger(AssemblyStoreExplorerLogLevel.Warning,
+                            $"32-bit hash 0x{assembly.Hash32:x} maps to assembly name '{assembly.Name}', however 64-bit hash 0x{assembly.Hash64:x} for the same entry matches assembly name '{me.Name}'");
                 }
 
                 if (!AssembliesByHash64.ContainsKey(assembly.Hash64))
-                {
                     AssembliesByHash64.Add(assembly.Hash64, assembly);
-                }
             });
 
             foreach (var kvp in Stores)
             {
                 List<AssemblyStoreReader> list = kvp.Value;
                 if (list.Count < 2)
-                {
                     continue;
-                }
 
                 AssemblyStoreReader template = list[0];
                 for (int i = 1; i < list.Count; i++)
                 {
                     AssemblyStoreReader other = list[i];
                     if (!template.HasIdenticalContent(other))
-                    {
-                        Logger(AssemblyStoreExplorerLogLevel.Error, $"Store ID {template.StoreID} for architecture {other.Arch} is not identical to other stores with the same ID");
-                    }
+                        Logger(AssemblyStoreExplorerLogLevel.Error,
+                            $"Store ID {template.StoreID} for architecture {other.Arch} is not identical to other stores with the same ID");
                 }
             }
 
@@ -220,17 +239,16 @@ namespace Xamarin.Android.AssemblyStore
                     {
                         if (he.LocalStoreIndex >= (uint)store.Assemblies.Count)
                         {
-                            Logger(AssemblyStoreExplorerLogLevel.Warning, $"{bitness}-bit index entry with hash 0x{he.Hash:x} has invalid store {store.StoreID} index {he.LocalStoreIndex} (maximum allowed is {store.Assemblies.Count})");
+                            Logger(AssemblyStoreExplorerLogLevel.Warning,
+                                $"{bitness}-bit index entry with hash 0x{he.Hash:x} has invalid store {store.StoreID} index {he.LocalStoreIndex} (maximum allowed is {store.Assemblies.Count})");
                             continue;
                         }
 
                         AssemblyStoreAssembly assembly = store.Assemblies[(int)he.LocalStoreIndex];
                         assemblyHandler(he, assembly);
 
-                        if (!AssembliesByName.ContainsKey(assembly.Name))
-                        {
+                        if (!String.IsNullOrEmpty(assembly.Name) && !AssembliesByName.ContainsKey(assembly.Name))
                             AssembliesByName.Add(assembly.Name, assembly);
-                        }
                     }
                 }
             }
