@@ -1,5 +1,4 @@
-﻿
-using Microsoft.Xna.Framework;
+﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using StardewValley;
 using System;
@@ -19,8 +18,10 @@ static class GameAssetManager
         __result = FixOpenStream(name);
         return false;
     }
+
     public const string StardewAssetFolderName = "Stardew Assets";
     static string _gameAssetDir = null;
+
     static string GetGameAssetsDir
     {
         get
@@ -30,61 +31,63 @@ static class GameAssetManager
             return _gameAssetDir;
         }
     }
+
     public delegate Stream OnOpenStreamDelegate(string assetName);
     public static OnOpenStreamDelegate OnOpenStream;
+
     static Stream FixOpenStream(string assetName)
     {
-        try
-        {
-            //example: Cotent\\BigCraftables
-            assetName = FileTool.SafePath(assetName);
+        // Normalize separators, but do not treat this as a security boundary.
+        assetName = FileTool.SafePath(assetName);
 
-            //load form other stream
-            var hookOpenStream = OnOpenStream?.Invoke(assetName);
-            if (hookOpenStream != null)
-                return hookOpenStream;
+        var hookOpenStream = OnOpenStream?.Invoke(assetName);
+        if (hookOpenStream != null)
+            return hookOpenStream;
 
-            //load vanilla
-            string assetFullPath = Path.Combine(GetGameAssetsDir, assetName);
-            //Console.WriteLine("on OpenStream: " + assetName);
-            return File.OpenRead(assetFullPath);
-        }
-        catch (Exception ex)
-        {
-            //Console.WriteLine(ex);
-            throw;
-        }
+        var assetFullPath = FileTool.SafeJoin(GetGameAssetsDir, assetName);
+        return File.OpenRead(assetFullPath);
     }
-
 
     public static void VerifyAssets()
     {
-        //check & update game content
-        var baseContentApk = GameApkTool.ContentApkPath;
-        using (FileStream apkFileStream = new FileStream(baseContentApk, FileMode.Open, FileAccess.Read))
-        using (ZipArchive apkArchive = new ZipArchive(apkFileStream, ZipArchiveMode.Read))
+        var sourceApk = GameApkTool.ContentApkPath;
+        if (string.IsNullOrWhiteSpace(sourceApk) || File.Exists(sourceApk) is false)
+            throw new FileNotFoundException("Stardew Valley content APK was not found.", sourceApk);
+
+        var externalAssetsDir = Path.Combine(FileTool.ExternalFilesDir, StardewAssetFolderName);
+        Directory.CreateDirectory(externalAssetsDir);
+
+        var extractedCount = 0;
+        using (var apkFileStream = new FileStream(sourceApk, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var apkArchive = new ZipArchive(apkFileStream, ZipArchiveMode.Read, leaveOpen: false))
         {
-            var externalAssetsDir = Path.Combine(FileTool.ExternalFilesDir, StardewAssetFolderName);
-            foreach (ZipArchiveEntry entry in apkArchive.Entries)
+            foreach (var entry in apkArchive.Entries)
             {
-                if (entry.FullName.StartsWith("assets/Content") == false)
+                const string contentPrefix = "assets/Content/";
+                if (entry.FullName.StartsWith(contentPrefix, StringComparison.Ordinal) is false)
                     continue;
 
-                //Console.WriteLine($"- {entry.FullName} ({entry.Length} bytes), date: {entry.LastWriteTime}");
+                // Directory entries are not assets. SafeJoin rejects traversal and rooted paths.
+                if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
+                    continue;
 
-                var destFilePath = Path.Combine(externalAssetsDir, entry.FullName.Replace("assets/", ""));
-                var destFolderFullPath = Path.GetDirectoryName(destFilePath);
-                if (Directory.Exists(destFolderFullPath) == false)
-                {
-                    Directory.CreateDirectory(destFolderFullPath);
-                }
+                var relativePath = entry.FullName.Substring("assets/".Length);
+                var destFilePath = FileTool.SafeJoin(externalAssetsDir, relativePath);
+                var destFolder = Path.GetDirectoryName(destFilePath);
+                if (string.IsNullOrEmpty(destFolder))
+                    throw new InvalidDataException("Invalid content asset path: " + entry.FullName);
+
+                Directory.CreateDirectory(destFolder);
                 using var entryStream = entry.Open();
-                using var destFileStream = new FileStream(destFilePath, FileMode.Create, FileAccess.ReadWrite);
+                using var destFileStream = new FileStream(destFilePath, FileMode.Create, FileAccess.Write, FileShare.None);
                 entryStream.CopyTo(destFileStream);
+                extractedCount++;
             }
         }
 
-        Console.WriteLine("successfully verify & clone assets");
+        if (extractedCount == 0)
+            throw new InvalidDataException("No assets/Content files were found in " + sourceApk);
+
+        Console.WriteLine($"successfully verified & cloned {extractedCount} content assets");
     }
 }
-
