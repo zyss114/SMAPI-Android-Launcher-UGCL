@@ -44,6 +44,8 @@ internal class GameAssemblyManager
         {
             Console.WriteLine("Reading game assemblies from " + apkPath);
             var store = new AssemblyStoreExplorer(apkPath, keepStoreInMemory: true);
+            if (store.HasErrors)
+                throw new InvalidDataException($"AssemblyStore validation failed for {apkPath}.");
             if (store.Assemblies.Count == 0)
                 continue;
 
@@ -66,6 +68,8 @@ internal class GameAssemblyManager
             throw new FileNotFoundException("Launcher APK was not found.", appInfo?.PublicSourceDir);
 
         var launcherStore = new AssemblyStoreExplorer(appInfo.PublicSourceDir, keepStoreInMemory: true);
+        if (launcherStore.HasErrors)
+            throw new InvalidDataException("Launcher AssemblyStore validation failed.");
         if (launcherStore.Assemblies.Count == 0)
             throw new InvalidDataException("No launcher assemblies were found in the launcher APK.");
 
