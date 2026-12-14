@@ -24,6 +24,16 @@ internal static class StardewGameRewriter
     {
         return AssemblyDefinition.ReadAssembly(stream, MonoCecilReaderConfig);
     }
+
+    public static AssemblyDefinition ReadAssembly(string path)
+    {
+        var readerParameters = new ReaderParameters
+        {
+            AssemblyResolver = StardewAssembliesResolver.Instance,
+            InMemory = true,
+        };
+        return AssemblyDefinition.ReadAssembly(path, readerParameters);
+    }
     public static void Rewrite(AssemblyDefinition assemblyDefinition)
     {
         try
