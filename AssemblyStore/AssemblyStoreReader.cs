@@ -128,22 +128,30 @@ namespace Xamarin.Android.AssemblyStore
             EnsureStoreDataAvailable();
             ArrayPool<byte> pool = ArrayPool<byte>.Shared;
 
-            storeData!.Seek(offset, SeekOrigin.Begin);
-            byte[] buf = pool.Rent(16384);
-            int nread;
-            long toRead = size;
-            while (toRead > 0 && (nread = storeData.Read(buf, 0, buf.Length)) > 0)
-            {
-                if (nread > toRead)
-                {
-                    nread = (int)toRead;
-                }
+            if (offset > storeData!.Length || size > storeData.Length - offset)
+                throw new InvalidDataException("AssemblyStore data range exceeds the available store data.");
 
-                output.Write(buf, 0, nread);
-                toRead -= nread;
+            storeData.Seek(offset, SeekOrigin.Begin);
+            byte[] buf = pool.Rent(16384);
+            try
+            {
+                long toRead = size;
+                while (toRead > 0)
+                {
+                    int requested = (int)Math.Min(buf.Length, toRead);
+                    int nread = storeData.Read(buf, 0, requested);
+                    if (nread <= 0)
+                        throw new EndOfStreamException("AssemblyStore data is truncated.");
+
+                    output.Write(buf, 0, nread);
+                    toRead -= nread;
+                }
+                output.Flush();
             }
-            output.Flush();
-            pool.Return(buf);
+            finally
+            {
+                pool.Return(buf);
+            }
         }
 
         void EnsureStoreDataAvailable()
@@ -219,15 +227,24 @@ namespace Xamarin.Android.AssemblyStore
             for (int i = 0; i < assemblies.Count; i++)
             {
                 uint nameLength = reader.ReadUInt32();
-                if (nameLength > 0 && nameLength < 512)
+                if (nameLength >= 512)
+                    throw new InvalidDataException($"Invalid AssemblyStore name length: {nameLength}");
+
+                if (nameLength == 0)
                 {
-                    byte[] nameBytes = reader.ReadBytes((int)nameLength);
-                    string name = Encoding.UTF8.GetString(nameBytes);
-                    // Strip .dll extension if present for consistency with v1 naming
-                    if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                        name = name.Substring(0, name.Length - 4);
-                    assemblies[i].Name = name;
+                    assemblies[i].Name = String.Empty;
+                    continue;
                 }
+
+                byte[] nameBytes = reader.ReadBytes((int)nameLength);
+                if (nameBytes.Length != (int)nameLength)
+                    throw new EndOfStreamException("AssemblyStore name table is truncated.");
+
+                string name = Encoding.UTF8.GetString(nameBytes);
+                // Strip .dll extension if present for consistency with v1 naming
+                if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    name = name.Substring(0, name.Length - 4);
+                assemblies[i].Name = name;
             }
         }
 
