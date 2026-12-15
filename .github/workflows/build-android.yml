@@ -29,7 +29,7 @@ jobs:
         with:
           repository: zyss114/SMAPI-Android-UGCL-Dependencies
           ref: main
-          token: ${{ secrets.GAME_DEPS_TOKEN }}
+          token: ${{ secrets.UGCLDEPS }}
           path: game-dependencies
 
       - name: Set up JDK 17
