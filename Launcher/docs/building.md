@@ -137,13 +137,13 @@ python tools/extract_game_dependencies.py \
   SMAPI-Android-1.6/src/DependenciesDll
 ```
 
-The script validates the ELF payload, XABA v2 header, index size, descriptor mapping, XALZ headers, decompressed lengths, and PE `MZ` signatures. It writes exactly these files:
+The script validates the ELF payload, XABA v2 header, index size, descriptor mapping, XALZ headers, decompressed lengths, PE signatures, and the CLR/CLI metadata directory. It writes exactly these files:
 
 - `MonoGame.Framework.dll`
 - `StardewValley.dll`
 - `StardewValley.GameData.dll`
 
-The script was run against the user's uploaded ARM64 blob and extracted all three files successfully. The extracted game binaries are local build inputs only and must remain untracked.
+The script was run against the user's uploaded ARM64 blob and extracted all three files successfully. Independent inspection confirmed each output has a valid PE signature and a mapped 72-byte CLR/CLI header. The extracted game binaries are local build inputs only and must remain untracked.
 
 The default local dependency directory remains the sibling SMAPI source layout:
 
