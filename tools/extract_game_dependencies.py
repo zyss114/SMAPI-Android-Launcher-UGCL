@@ -107,6 +107,46 @@ def parse_store(payload: bytes):
     return descriptors, names
 
 
+
+def validate_managed_pe(data: bytes, name: str) -> None:
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ValueError(f"{name} is not a PE image")
+    pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+    checked_range(pe_offset, 24, len(data), f"{name} PE header")
+    if data[pe_offset:pe_offset + 4] != b"PE\\0\\0":
+        raise ValueError(f"{name} has no PE signature")
+    _machine, section_count, _time, _symptr, _symcount, optional_size, _chars = struct.unpack_from("<HHIIIHH", data, pe_offset + 4)
+    optional = pe_offset + 24
+    checked_range(optional, optional_size, len(data), f"{name} optional header")
+    magic = struct.unpack_from("<H", data, optional)[0]
+    if magic == 0x20B:
+        data_directory_offset = optional + 112
+    elif magic == 0x10B:
+        data_directory_offset = optional + 96
+    else:
+        raise ValueError(f"{name} has an unsupported PE optional-header format")
+    cli_directory = data_directory_offset + 14 * 8
+    checked_range(cli_directory, 8, optional + optional_size, f"{name} CLI data directory")
+    cli_rva, cli_size = struct.unpack_from("<II", data, cli_directory)
+    if cli_rva == 0 or cli_size < 72:
+        raise ValueError(f"{name} has no valid CLR/CLI header")
+    section_table = optional + optional_size
+    checked_range(section_table, section_count * 40, len(data), f"{name} PE section table")
+    cli_file_offset = None
+    for i in range(section_count):
+        section = section_table + i * 40
+        virtual_size, virtual_address, raw_size, raw_pointer = struct.unpack_from("<IIII", data, section + 8)
+        if virtual_address <= cli_rva < virtual_address + max(virtual_size, raw_size):
+            candidate = raw_pointer + (cli_rva - virtual_address)
+            checked_range(candidate, 72, len(data), f"{name} CLR/CLI header")
+            cli_file_offset = candidate
+            break
+    if cli_file_offset is None:
+        raise ValueError(f"{name} CLR/CLI header RVA is not mapped by a PE section")
+    cli_header_size = struct.unpack_from("<I", data, cli_file_offset)[0]
+    if cli_header_size < 72 or cli_header_size > cli_size:
+        raise ValueError(f"{name} CLR/CLI header size is invalid")
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("blob", type=pathlib.Path, help="libassemblies.arm64-v8a.blob.so")
@@ -132,8 +172,9 @@ def main() -> int:
         if unpacked_size == 0 or unpacked_size > MAX_UNPACKED:
             raise ValueError(f"{name} has an invalid decompressed size: {unpacked_size}")
         dll = lz4.block.decompress(chunk[12:], uncompressed_size=unpacked_size)
-        if len(dll) != unpacked_size or dll[:2] != b"MZ":
-            raise ValueError(f"{name} failed decompression or PE signature validation")
+        if len(dll) != unpacked_size:
+            raise ValueError(f"{name} decompressed to an unexpected length")
+        validate_managed_pe(dll, name)
         destination = args.output / name
         destination.write_bytes(dll)
         print(f"OK {name}: {len(dll):,} bytes (mapping index {runtime_index})")
