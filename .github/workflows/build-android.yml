@@ -1,0 +1,89 @@
+name: UGCL Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ugcl/phase-9-compatibility
+    paths:
+      - 'Launcher/**'
+      - 'AssemblyStore/**'
+      - 'SharedLibs/**'
+      - 'global.json'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout UGCL source
+        uses: actions/checkout@v4
+        with:
+          ref: ugcl/phase-9-compatibility
+
+      - name: Checkout private game dependencies
+        uses: actions/checkout@v4
+        with:
+          repository: zyss114/SMAPI-Android-UGCL-Dependencies
+          ref: main
+          token: ${{ secrets.GAME_DEPS_TOKEN }}
+          path: game-dependencies
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.312'
+
+      - name: Install .NET Android workload
+        run: dotnet workload install android
+
+      - name: Verify custom Mono runtime pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          pack="$DOTNET_ROOT/packs/Microsoft.NETCore.App.Runtime.Mono.android-arm64/9.0.14/runtimes/android-arm64/native"
+          test -f "$pack/libmonosgen-2.0.so"
+          test -f "SharedLibs/native/arm64-v8a/libmonosgen-2.0.so"
+          cp "SharedLibs/native/arm64-v8a/libmonosgen-2.0.so" "$pack/libmonosgen-2.0.so"
+          echo "Custom Mono runtime installed into the required 9.0.14 pack."
+
+      - name: Verify private game dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in MonoGame.Framework.dll StardewValley.dll StardewValley.GameData.dll; do
+            test -s "game-dependencies/$file" || {
+              echo "::error::Missing private dependency: $file"
+              exit 1
+            }
+          done
+
+      - name: Restore and build ARM64 Release APK
+        run: |
+          dotnet build Launcher/Launcher.csproj \
+            --configuration Release \
+            --framework net9.0-android \
+            -p:RuntimeIdentifier=android-arm64 \
+            -p:GameDependenciesDir="$GITHUB_WORKSPACE/game-dependencies" \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:JavaSdkDirectory="$JAVA_HOME"
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: UGCL-Android-arm64-Release
+          path: Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
+          if-no-files-found: error
+          retention-days: 7
