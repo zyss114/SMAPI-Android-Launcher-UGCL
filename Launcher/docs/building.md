@@ -118,6 +118,33 @@ For Stardew Valley 1.6.15.3 ARM64, all three were confirmed in the uploaded sing
 
 These are proprietary game binaries. Extract them locally for your own build; **do not commit them, upload them to the repository, or include them in a public build artifact**. The launcher separately extracts runtime game assemblies from the installed game APK when it starts.
 
+### Extract the three DLLs locally from the ARM64 blob
+
+The repository includes `tools/extract_game_dependencies.py`. It reads the ELF-wrapped v2 AssemblyStore and writes only the three compile-time references to a local output folder. It does not modify the game APK or upload/commit the extracted DLLs.
+
+On Termux or Linux, install Python and the small LZ4 dependency:
+
+```bash
+pkg install python
+python -m pip install lz4
+```
+
+Copy the extracted `libassemblies.arm64-v8a.blob.so` into a local folder, then run from the repository root:
+
+```bash
+python tools/extract_game_dependencies.py \
+  /path/to/libassemblies.arm64-v8a.blob.so \
+  SMAPI-Android-1.6/src/DependenciesDll
+```
+
+The script validates the ELF payload, XABA v2 header, index size, descriptor mapping, XALZ headers, decompressed lengths, and PE `MZ` signatures. It writes exactly these files:
+
+- `MonoGame.Framework.dll`
+- `StardewValley.dll`
+- `StardewValley.GameData.dll`
+
+The script was run against the user's uploaded ARM64 blob and extracted all three files successfully. The extracted game binaries are local build inputs only and must remain untracked.
+
 The default local dependency directory remains the sibling SMAPI source layout:
 
 ```
