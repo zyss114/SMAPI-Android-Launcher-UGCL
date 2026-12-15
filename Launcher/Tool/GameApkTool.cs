@@ -43,7 +43,7 @@ internal static class GameApkTool
 
     public static PackageInfo CurrentPackageInfo => _currentPackageInfo;
 
-    static string[] SplitApkPaths =>
+    static System.Collections.Generic.IList<string> SplitApkPaths =>
         CurrentPackageInfo?.ApplicationInfo?.SplitSourceDirs ?? Array.Empty<string>();
 
     public static bool IsInstalled =>
