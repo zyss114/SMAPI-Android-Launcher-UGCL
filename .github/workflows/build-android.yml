@@ -84,10 +84,22 @@ jobs:
             -p:AndroidSdkDirectory="$ANDROID_HOME" \
             -p:JavaSdkDirectory="$JAVA_HOME"
 
+      - name: Locate generated APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "APK files produced by the build:"
+          find Launcher/bin/Release/net9.0-android -type f -name '*.apk' -print
+          count="$(find Launcher/bin/Release/net9.0-android -type f -name '*.apk' | wc -l)"
+          test "$count" -gt 0 || {
+            echo "::error::Build succeeded but no APK file was found under Launcher/bin/Release/net9.0-android."
+            exit 1
+          }
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: UGCL-Android-arm64-Release
-          path: Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
+          path: Launcher/bin/Release/net9.0-android/**/*.apk
           if-no-files-found: error
           retention-days: 7
