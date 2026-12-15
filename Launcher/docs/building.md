@@ -108,19 +108,30 @@ rm -f SharedLibs/MonoMod.RuntimeDetour.dll
 
 ## 4. Game DLL Dependencies
 
-The loader references `MonoGame.Framework.dll`, `StardewValley.dll`, and `StardewValley.GameData.dll` from the SMAPI project's `src/DependenciesDll/` directory. These must be extracted from the Stardew Valley APK first.
+The launcher has compile-time references to these three game assemblies:
 
-Extract them from the game APK before building (the game APK lives on the device; `adb pull` it first).
+- `MonoGame.Framework.dll`
+- `StardewValley.dll`
+- `StardewValley.GameData.dll`
 
-The csproj references them at:
+For Stardew Valley 1.6.15.3 ARM64, all three were confirmed in the uploaded single APK's AssemblyStore and decompressed successfully to PE images. The AssemblyStore parser was also structurally validated against that APK (see the validation notes above).
+
+These are proprietary game binaries. Extract them locally for your own build; **do not commit them, upload them to the repository, or include them in a public build artifact**. The launcher separately extracts runtime game assemblies from the installed game APK when it starts.
+
+The default local dependency directory remains the sibling SMAPI source layout:
 
 ```
-../../SMAPI-Android-1.6/src/DependenciesDll/MonoGame.Framework.dll
-../../SMAPI-Android-1.6/src/DependenciesDll/StardewValley.dll
-../../SMAPI-Android-1.6/src/DependenciesDll/StardewValley.GameData.dll
+../../SMAPI-Android-1.6/src/DependenciesDll/
 ```
 
-Ensure these files exist before building.
+The project now exposes this directory as the MSBuild property `GameDependenciesDir`. If your local folder is elsewhere, pass an absolute path:
+
+```bash
+dotnet build Launcher/Launcher.csproj -c Release \
+  -p:GameDependenciesDir=/absolute/path/to/DependenciesDll
+```
+
+Before resolving references, MSBuild checks that all three DLLs exist and reports the exact missing dependency. This avoids a later, less actionable compiler error. No game DLLs are stored in this repository.
 
 ## 5. Build the Loader APK
 
