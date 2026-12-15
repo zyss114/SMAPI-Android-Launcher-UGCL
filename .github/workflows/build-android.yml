@@ -27,7 +27,7 @@ jobs:
       - name: Checkout private game dependencies
         uses: actions/checkout@v4
         with:
-          repository: zyss114/SMAPI-Android-UGCL-Dependencies
+          repository: zyss114/SMAPI-Android-UGCL-Dependencies-
           ref: main
           token: ${{ secrets.UGCLDEPS }}
           path: game-dependencies
