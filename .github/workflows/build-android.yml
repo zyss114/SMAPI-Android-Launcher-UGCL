@@ -53,11 +53,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pack="$DOTNET_ROOT/packs/Microsoft.NETCore.App.Runtime.Mono.android-arm64/9.0.14/runtimes/android-arm64/native"
-          test -f "$pack/libmonosgen-2.0.so"
+          pack_root="$DOTNET_ROOT/packs/Microsoft.NETCore.App.Runtime.Mono.android-arm64"
+          pack="$(find "$pack_root" -type f -path '*/runtimes/android-arm64/native/libmonosgen-2.0.so' -printf '%h\n' | sort -V | tail -n 1)"
+          test -n "$pack" || {
+            echo "::error::No Android ARM64 Mono runtime pack was installed."
+            exit 1
+          }
           test -f "SharedLibs/native/arm64-v8a/libmonosgen-2.0.so"
           cp "SharedLibs/native/arm64-v8a/libmonosgen-2.0.so" "$pack/libmonosgen-2.0.so"
-          echo "Custom Mono runtime installed into the required 9.0.14 pack."
+          echo "Custom Mono runtime installed into: $pack"
 
       - name: Verify private game dependencies
         shell: bash
