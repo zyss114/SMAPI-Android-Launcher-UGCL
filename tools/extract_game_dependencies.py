@@ -113,7 +113,7 @@ def validate_managed_pe(data: bytes, name: str) -> None:
         raise ValueError(f"{name} is not a PE image")
     pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
     checked_range(pe_offset, 24, len(data), f"{name} PE header")
-    if data[pe_offset:pe_offset + 4] != b"PE\\0\\0":
+    if data[pe_offset:pe_offset + 4] != b"PE\0\0":
         raise ValueError(f"{name} has no PE signature")
     _machine, section_count, _time, _symptr, _symcount, optional_size, _chars = struct.unpack_from("<HHIIIHH", data, pe_offset + 4)
     optional = pe_offset + 24
