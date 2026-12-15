@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract the three local compile-time references from a Stardew Android ARM64 AssemblyStore.
 
-Requires: Python 3.9+ and \`pip install lz4\`
+Requires: Python 3.9+ and `pip install lz4`
 The game APK and extracted DLLs remain local; do not commit or redistribute them.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sys
 try:
     import lz4.block
 except ImportError:
-    raise SystemExit("Missing dependency: run \`python -m pip install lz4\`")
+    raise SystemExit("Missing dependency: run `python -m pip install lz4`")
 
 
 TARGETS = {
