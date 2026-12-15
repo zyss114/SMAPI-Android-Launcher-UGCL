@@ -282,9 +282,17 @@ The old Harmony 2.3.4 (fat ILRepack'd DLL with embedded MonoMod and Mono.Cecil) 
 
 ### Assembly Store v2 Format Support
 
-**Validation status: implementation is not yet verified against the user's exact Stardew Valley 1.6.15.3 APK.** The current .NET for Android documentation describes format v3, while older documented MonoVM formats differ from the v2 layout implemented here. The v2 layout below is based on the observed project lineage and must be checked against a real 1.6.15.3 ARM64 store before treating it as confirmed.
+**Validation status: structurally validated against the user's exact Stardew Valley 1.6.15.3 APK (ARM64).** The uploaded APK contained `lib/arm64-v8a/libassemblies.arm64-v8a.blob.so` (7,127,232 bytes), whose ELF64 little-endian `payload` section contained an XABA v2 store. Direct inspection confirmed:
 
-Recent Stardew Valley Android builds are expected to use an ELF-wrapped assembly store at `lib/arm64-v8a/libassemblies.arm64-v8a.blob.so`. The parser currently assumes the v2 layout described below; do not change its mapping/index logic without validating the actual payload.
+- Header: 20 bytes; raw version field `0x80010002` (base version 2 with high-bit flags), 65 local entries, 130 global entries, and index byte size 1,560 (= 130 × 12).
+- Layout: header → 130 12-byte hash/mapping entries → 65 28-byte local descriptors → 65 length-prefixed UTF-8 names → XALZ data.
+- All 65 descriptor ranges were within the payload. Every descriptor's runtime mapping index was unique (0–64).
+- All 130 hash-index entries resolved to the descriptor identified by their mapping index; every descriptor was referenced twice.
+- All 65 XALZ payloads decompressed successfully, and each output length matched its declared uncompressed length. The three build-reference assemblies (`MonoGame.Framework.dll`, `StardewValley.GameData.dll`, and `StardewValley.dll`) were present and decompressed to PE files with an `MZ` signature.
+
+This confirms the v2 header, index size, descriptor mapping, inline name table, and XALZ assumptions against this APK. It is a structural/parser-fixture validation, not a successful C# build, launcher runtime test, or on-device game launch. Those remain pending.
+
+The validated store is ELF-wrapped at `lib/arm64-v8a/libassemblies.arm64-v8a.blob.so`. Keep the parser's mapping/index logic aligned with the observed payload format; revalidate if a different game APK/version or ABI is targeted.
 
 #### V2 data layout
 
